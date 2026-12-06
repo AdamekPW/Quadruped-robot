@@ -13,6 +13,7 @@ from mjlab.utils.spec_config import CameraCfg
 from robodog.assets.robots.silver_badger.constants import TERRAIN_SCAN_SITE_HEIGHT
 from robodog.environment import mdp as robodog_mdp
 
+from .configuration.curriculum import set_dr_window
 from .constants import (
     DEPTH_CAMERA_FOVY,
     DEPTH_CAMERA_HW,
@@ -31,10 +32,41 @@ from .mdp import depth_image, height_scan_image
 # (do dostrojenia pod VRAM). Distylacja i tak potrzebuje mniej danych niż RL.
 _DISTILL_NUM_ENVS = 256
 
+# Na płaszczyźnie kontakty są proste; 500 iteracji CCD było strojone pod małe
+# stopy na heightfieldzie i tu tylko spowalnia symulację (Go1 flat ma 50).
+_FLAT_CCD_ITERATIONS = 50
+
+_FLAT_DR_START_ITERATION = 200
+_FLAT_DR_END_ITERATION = 1500
+_FLAT_FOOT_FRICTION = (0.4, 1.2)
+_FLAT_PLAY_NUM_ENVS = 50
+
 
 def baseline_cfg(*, lock_spine: bool = True) -> ManagerBasedRlEnvCfg:
     """Baseline MLP: teren jako płaski wektor w obserwacji actora i critica."""
     return env_cfg(lock_spine=lock_spine)
+
+
+def flat_cfg(*, lock_spine: bool = True) -> ManagerBasedRlEnvCfg:
+    """Płaski teren pod pierwszą politykę wdrażaną na prawdziwego robota.
+
+    Aktor dostaje tylko to, co robot zmierzy sam: IMU (prędkość kątowa, grawitacja
+    w układzie tułowia), enkodery stawów, poprzednią akcję i komendę. Prędkość
+    liniowa tułowia zostaje wyłącznie u krytyka — działa on tylko w symulacji,
+    a bez estymatora stanu na robocie aktor nie może na niej polegać.
+    """
+    cfg = baseline_cfg(lock_spine=lock_spine)
+    _use_flat_terrain(cfg)
+    # `critic` ma własny słownik członów (kopię), więc zdjęcie z aktora go nie rusza.
+    cfg.observations["actor"].terms.pop("base_lin_vel")
+
+    cfg.events["foot_friction"].params["ranges"] = _FLAT_FOOT_FRICTION
+    set_dr_window(
+        cfg.curriculum,
+        start_iteration=_FLAT_DR_START_ITERATION,
+        end_iteration=_FLAT_DR_END_ITERATION,
+    )
+    return cfg
 
 
 def cnn_cfg(*, lock_spine: bool = True) -> ManagerBasedRlEnvCfg:
@@ -69,9 +101,13 @@ def as_play(cfg: ManagerBasedRlEnvCfg) -> ManagerBasedRlEnvCfg:
     cfg.terminations.pop("out_of_terrain_bounds", None)
     cfg.curriculum = {}
 
-    assert cfg.scene.terrain is not None
-    generator = cfg.scene.terrain.terrain_generator
-    assert generator is not None
+    terrain = cfg.scene.terrain
+    if terrain is None or terrain.terrain_generator is None:
+        # Płaszczyzna: nie ma siatki komórek do obsadzenia, wystarczy garść robotów.
+        cfg.scene.num_envs = _FLAT_PLAY_NUM_ENVS
+        return cfg
+
+    generator = terrain.terrain_generator
     generator.curriculum = True
     generator.num_rows = 10
     generator.border_width = 20.0
@@ -95,6 +131,31 @@ def as_play(cfg: ManagerBasedRlEnvCfg) -> ManagerBasedRlEnvCfg:
         params={"robots_per_cell": PLAY_ROBOTS_PER_TERRAIN_CELL},
     )
     return cfg
+
+
+def _use_flat_terrain(cfg: ManagerBasedRlEnvCfg) -> None:
+    """Zamienia teren proceduralny na płaszczyznę i zdejmuje wszystko, co od niego zależy."""
+    assert cfg.scene.terrain is not None
+    cfg.scene.terrain.terrain_type = "plane"
+    cfg.scene.terrain.terrain_generator = None
+    cfg.sim.mujoco.ccd_iterations = _FLAT_CCD_ITERATIONS
+
+    # Skan terenu: robot nie ma takiego czujnika, a na płaskim i tak nic nie mówi.
+    # `trunk_ground_touch` zostaje (terminacja leżenia na brzuchu), a skan pod
+    # stopami i kontakt stóp też — korzystają z nich nagrody i krytyk.
+    cfg.scene.sensors = tuple(
+        sensor
+        for sensor in (cfg.scene.sensors or ())
+        if sensor.name != TERRAIN_SCAN_SENSOR_NAME
+    )
+    for group_name in ("actor", "critic"):
+        cfg.observations[group_name].terms.pop("height_scan")
+    # Bez skanu „pion" liczy się względem świata — na płaszczyźnie to to samo.
+    cfg.rewards["upright"].params.pop("terrain_sensor_names", None)
+
+    # Curriculum terenu i granice siatki nie mają sensu bez siatki.
+    cfg.curriculum.pop("terrain_levels")
+    cfg.terminations.pop("out_of_terrain_bounds")
 
 
 def _use_terrain_image(cfg: ManagerBasedRlEnvCfg) -> None:

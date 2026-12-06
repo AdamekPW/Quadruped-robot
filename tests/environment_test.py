@@ -105,6 +105,40 @@ def test_cnn_observation_dims_terrain_as_image(lock_spine: bool):
         del env
 
 
+def test_flat_observation_dims_hardware_ready():
+    """Płaski teren: aktor bez skanu i bez prędkości liniowej, krytyk z prędkością."""
+    _require_gpu()
+    from robodog.environment.variants import flat_cfg
+
+    env = _build_env(flat_cfg(lock_spine=True))
+    try:
+        obs, _ = env.reset()
+        _print_observation_dims(env)
+        proprio = _EXPECTED_PROPRIO[True]
+        actor_terms = env.observation_manager.active_terms["actor"]
+        assert "base_lin_vel" not in actor_terms
+        assert "height_scan" not in actor_terms
+        assert tuple(obs["actor"].shape) == (_NUM_ENVS, proprio - 3)
+        assert tuple(obs["critic"].shape) == (
+            _NUM_ENVS,
+            proprio + _EXPECTED_CRITIC_PRIVILEGED,
+        )
+    finally:
+        del env
+
+
+def test_flat_play_builds():
+    """`as_play` nie może zakładać siatki terenu, gdy jest sama płaszczyzna."""
+    _require_gpu()
+    from robodog.environment.variants import as_play, flat_cfg
+
+    env = _build_env(as_play(flat_cfg(lock_spine=True)))
+    try:
+        env.reset()
+    finally:
+        del env
+
+
 @_LOCK_SPINE_VARIANTS
 def test_spine_variant_shapes_robot_and_action(lock_spine: bool):
     """Usztywniony kręgosłup = brak stawu w modelu; ruchomy = staw + kanał akcji + metryka."""

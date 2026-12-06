@@ -52,6 +52,18 @@ def ppo_runner_cfg() -> RslRlOnPolicyRunnerCfg:
     )
 
 
+def flat_ppo_runner_cfg() -> RslRlOnPolicyRunnerCfg:
+    """Runner dla płaskiego terenu: osobny katalog logów i krótszy trening.
+
+    Chód pojawia się po ~150 iteracjach, DR osiąga pełną siłę w 1500 (patrz
+    `flat_cfg`), więc 3000 daje ~1500 iteracji douczania przy pełnej DR.
+    """
+    cfg = ppo_runner_cfg()
+    cfg.experiment_name = "silver_badger_flat"
+    cfg.max_iterations = 3000
+    return cfg
+
+
 # Ścieżki importu własnych sieci (rozwiązywane przez rsl-rl `resolve_callable`).
 _CNN_ACTOR = "robodog.algorithms.networks.cnn.cnn_actor:CNN_actor"
 _CNN_CRITIC = "robodog.algorithms.networks.cnn.cnn_critic:CNN_critic"
