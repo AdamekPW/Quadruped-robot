@@ -59,7 +59,7 @@ def spine_angle(
     env: ManagerBasedRlEnv,
     asset_cfg: SceneEntityCfg
 ) -> torch.Tensor:
-    """ Bezwzględny kąt zgięcia kręgosłupa w danym kroku [rad] """
+    """ Bezwzględny kąt zgięcia kręgosłupa w danym kroku (w stopniach) """
     joint_pos = env.scene[asset_cfg.name].data.joint_pos[:, asset_cfg.joint_ids].squeeze(-1) # (B,)
-    return torch.abs(joint_pos)
+    return torch.rad2deg(torch.abs(joint_pos))
 
