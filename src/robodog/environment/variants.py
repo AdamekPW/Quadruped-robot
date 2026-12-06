@@ -42,19 +42,13 @@ _FLAT_FOOT_FRICTION = (0.4, 1.2)
 _FLAT_PLAY_NUM_ENVS = 50
 
 
-def baseline_cfg(*, lock_spine: bool = True) -> ManagerBasedRlEnvCfg:
+def baseline_cfg(*, lock_spine: bool = True, num_envs: int = 2048) -> ManagerBasedRlEnvCfg:
     """Baseline MLP: teren jako płaski wektor w obserwacji actora i critica."""
-    return env_cfg(lock_spine=lock_spine)
+    return env_cfg(lock_spine=lock_spine, num_envs=num_envs)
 
 
 def flat_cfg(*, lock_spine: bool = True) -> ManagerBasedRlEnvCfg:
-    """Płaski teren pod pierwszą politykę wdrażaną na prawdziwego robota.
-
-    Aktor dostaje tylko to, co robot zmierzy sam: IMU (prędkość kątowa, grawitacja
-    w układzie tułowia), enkodery stawów, poprzednią akcję i komendę. Prędkość
-    liniowa tułowia zostaje wyłącznie u krytyka — działa on tylko w symulacji,
-    a bez estymatora stanu na robocie aktor nie może na niej polegać.
-    """
+    """Płaski teren pod pierwszą politykę wdrażaną na prawdziwego robota. """
     cfg = baseline_cfg(lock_spine=lock_spine)
     _use_flat_terrain(cfg)
     # `critic` ma własny słownik członów (kopię), więc zdjęcie z aktora go nie rusza.
@@ -140,9 +134,6 @@ def _use_flat_terrain(cfg: ManagerBasedRlEnvCfg) -> None:
     cfg.scene.terrain.terrain_generator = None
     cfg.sim.mujoco.ccd_iterations = _FLAT_CCD_ITERATIONS
 
-    # Skan terenu: robot nie ma takiego czujnika, a na płaskim i tak nic nie mówi.
-    # `trunk_ground_touch` zostaje (terminacja leżenia na brzuchu), a skan pod
-    # stopami i kontakt stóp też — korzystają z nich nagrody i krytyk.
     cfg.scene.sensors = tuple(
         sensor
         for sensor in (cfg.scene.sensors or ())

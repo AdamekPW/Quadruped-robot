@@ -16,16 +16,12 @@ from .configuration.sensors import prepare_sensors
 from .constants import TRUNK_CONTACT_SENSOR_NAME
 
 
-def env_cfg(*, lock_spine: bool = True) -> ManagerBasedRlEnvCfg:
-    """Bazowe zadanie velocity Silver Badgera na terenie nierównym (+ curriculum).
-
-    Args:
-        lock_spine: gdy True (domyślnie) robot nie ma stawu kręgosłupa.
-    """
+def env_cfg(*, lock_spine: bool = True, num_envs: int=2048) -> ManagerBasedRlEnvCfg:
+    """ Bazowe zadanie velocity Silver Badgera na terenie nierównym (+ curriculum) """
 
     cfg = make_velocity_env_cfg()
 
-    cfg.scene.num_envs = 2048
+    cfg.scene.num_envs = num_envs
     prepare_scene(cfg, lock_spine=lock_spine)
     prepare_sensors(cfg.scene)
 
